@@ -2,6 +2,8 @@ name: CI
 
 on:
   pull_request:
+  push:
+    branches: [main]
 
 jobs:
   check:
@@ -15,3 +17,41 @@ jobs:
       - run: npm run db:migrate
       - run: npm run db:seed
       - run: npm run check
+
+  build:
+    needs: check
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app
+          path: build
+
+  pre-prod:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pre-prod
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: app
+      - run: ls
+      - run: echo "Pretending to deploy ${{ github.sha }} to pre-prod"
+
+  prod:
+    needs: pre-prod
+    runs-on: ubuntu-latest
+    environment: prod
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: app
+      - run: ls
+      - run: echo "Pretending to deploy ${{ github.sha }} to prod"
