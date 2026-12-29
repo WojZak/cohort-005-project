@@ -21,7 +21,7 @@ export function daysSince(iso: string): number {
 }
 
 /**
- * A short "how long ago" label — "right now", "5m ago", "3h ago", "2d ago",
+ * A short "how long ago" label — "just now", "5m ago", "3h ago", "2d ago",
  * falling back to an absolute date beyond a month.
  *
  * Callers should render this with suppressHydrationWarning: the server and the
@@ -31,7 +31,7 @@ export function formatRelativeTime(iso: string): string {
   const elapsed = Date.now() - new Date(iso).getTime();
 
   if (Number.isNaN(elapsed)) return "";
-  if (elapsed < 60_000) return "right now";
+  if (elapsed < 60_000) return "just now";
 
   const minutes = Math.floor(elapsed / 60_000);
   if (minutes < 60) return `${minutes}m ago`;
