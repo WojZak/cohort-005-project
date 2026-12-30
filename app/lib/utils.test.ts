@@ -2,32 +2,27 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { daysSince, formatRelativeTime } from "./utils";
 
 describe("formatRelativeTime", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2027-02-18T12:00:00Z"));
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
+  const now = new Date("2027-02-18T12:00:00Z").getTime();
 
   it("says right now under a minute", () => {
-    expect(formatRelativeTime("2027-02-18T11:59:30Z")).toBe("right now");
+    expect(formatRelativeTime("2027-02-18T11:59:30Z", now)).toBe("right now");
   });
 
   it("switches from right now to minutes at exactly one minute", () => {
-    expect(formatRelativeTime("2027-02-18T11:59:00.001Z")).toBe("right now");
-    expect(formatRelativeTime("2027-02-18T11:59:00Z")).toBe("1m ago");
+    expect(formatRelativeTime("2027-02-18T11:59:00.001Z", now)).toBe(
+      "right now"
+    );
+    expect(formatRelativeTime("2027-02-18T11:59:00Z", now)).toBe("1m ago");
   });
 
   it("counts minutes, hours and days", () => {
-    expect(formatRelativeTime("2027-02-18T11:55:00Z")).toBe("5m ago");
-    expect(formatRelativeTime("2027-02-18T09:00:00Z")).toBe("3h ago");
-    expect(formatRelativeTime("2027-02-16T12:00:00Z")).toBe("2d ago");
+    expect(formatRelativeTime("2027-02-18T11:55:00Z", now)).toBe("5m ago");
+    expect(formatRelativeTime("2027-02-18T09:00:00Z", now)).toBe("3h ago");
+    expect(formatRelativeTime("2027-02-16T12:00:00Z", now)).toBe("2d ago");
   });
 
   it("returns an empty string for a date it cannot read", () => {
-    expect(formatRelativeTime("not a date")).toBe("");
+    expect(formatRelativeTime("not a date", now)).toBe("");
   });
 });
 
