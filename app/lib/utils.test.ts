@@ -11,8 +11,13 @@ describe("formatRelativeTime", () => {
     vi.useRealTimers();
   });
 
-  it("says just now under a minute", () => {
-    expect(formatRelativeTime("2027-02-18T11:59:30Z")).toBe("just now");
+  it("says right now under a minute", () => {
+    expect(formatRelativeTime("2027-02-18T11:59:30Z")).toBe("right now");
+  });
+
+  it("switches from right now to minutes at exactly one minute", () => {
+    expect(formatRelativeTime("2027-02-18T11:59:00.001Z")).toBe("right now");
+    expect(formatRelativeTime("2027-02-18T11:59:00Z")).toBe("1m ago");
   });
 
   it("counts minutes, hours and days", () => {
