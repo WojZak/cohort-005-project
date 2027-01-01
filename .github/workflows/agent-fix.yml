@@ -1,0 +1,219 @@
+name: Agent — Fix A Pull Request
+
+# The repair step of the software factory.
+#
+# WHAT TRIGGERS IT
+#   A person puts the `agent:fix` label on a pull request. No workflow adds
+#   this label, so the factory cannot loop: one label, one try.
+#
+# WHAT IT DOES
+#   Merges the base branch into the PR's branch, gives an agent the failed CI
+#   log and the comments, and pushes the agent's commits to the same branch.
+#   The push starts CI again. The merge stays a human's.
+#
+#   When the agent finds nothing it may decide alone, it commits nothing and
+#   the PR gets `needs-a-human`.
+#
+#   The agent is .sandcastle/agent-workflows/fix/fix.ts, with its prompt next
+#   to it in prompt.md. Both come from the PR's branch after the merge, so an
+#   older branch gets them too.
+#
+# WHAT IT NEEDS
+#   secrets.CLAUDE_CODE_OAUTH_TOKEN and secrets.FACTORY_PAT, like the other
+#     agents. The PAT also makes CI start: a push with the built-in
+#     GITHUB_TOKEN starts no workflow.
+#   The `agent:fix` label. Create it once.
+#
+# WHAT THE AGENT READS
+#   Comments only from people with write access. The PR's description is left
+#   out: Dependabot fills it with release notes other people wrote.
+#
+# A CAUTION THAT COMES WITH IT
+#   `pull_request`, not `pull_request_target`, and only for branches of this
+#   repository, so a stranger's fork never reaches the secrets.
+
+on:
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read # the checkout
+
+# One fix per PR at a time. Other labels get a throwaway group.
+concurrency:
+  group: ${{ github.event.label.name == 'agent:fix' && format('agent-fix-{0}', github.event.pull_request.number) || format('ignore-fix-{0}', github.run_id) }}
+  cancel-in-progress: false
+
+jobs:
+  fix:
+    if: >-
+      github.event.label.name == 'agent:fix' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      GH_REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      BRANCH: ${{ github.event.pull_request.head.ref }}
+      BASE_REF: ${{ github.event.pull_request.base.ref }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+    steps:
+      - name: Transition labels
+        # The trigger comes off, so putting it back on is how you try again.
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::FACTORY_PAT is empty. Add the label yourself: a run started by Dependabot gets no secrets."
+            exit 1
+          fi
+          gh label create "agent:in-progress" --color FBCA04 \
+            --description "An agent is working on this right now" || true
+          gh label create "agent:blocked" --color B60205 \
+            --description "An agent run failed here. Its comment says how to retry" || true
+          gh label create "needs-a-human" --color D93F0B \
+            --description "A person has to decide something here" || true
+          for label in "agent:fix" "agent:blocked" "needs-a-human"; do
+            gh pr edit "$PR_NUMBER" --remove-label "$label" || true
+          done
+          gh pr edit "$PR_NUMBER" --add-label "agent:in-progress"
+
+      - name: Checkout the pull request
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Merge the base branch in
+        id: branch
+        run: |
+          set -euo pipefail
+          git config user.name "agent-factory[bot]"
+          git config user.email "agent-factory[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git merge --no-edit "origin/$BASE_REF"
+          # Anything after this is a commit the agent made.
+          echo "start=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Collect the comments and the failed CI log
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: |
+          set -euo pipefail
+          # Factory status lines carry a hidden marker and are dropped.
+          trusted='select((.author_association | IN("OWNER", "MEMBER", "COLLABORATOR"))
+            and ((.body // "") != "")
+            and (.body | contains("<!-- factory:status -->") | not))'
+          {
+            gh pr view "$PR_NUMBER" --json number,title --jq '"# Pull request #\(.number): \(.title)"'
+            printf '\n## Comments\n\n'
+            gh api --paginate "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
+              --jq ".[] | $trusted | \"### \(.created_at)\n\n\(.body)\n\""
+            printf '\n## Reviews\n\n'
+            gh api --paginate "repos/$GH_REPO/pulls/$PR_NUMBER/reviews" \
+              --jq ".[] | $trusted | \"### \(.submitted_at)\n\n\(.body)\n\""
+            printf '\n## Comments on lines\n\n'
+            gh api --paginate "repos/$GH_REPO/pulls/$PR_NUMBER/comments" \
+              --jq ".[] | $trusted | \"### \(.created_at) \(.path):\(.line // .original_line)\n\n\(.body)\n\""
+          } > /tmp/fix-request.md
+          cat /tmp/fix-request.md
+
+          run_id="$(gh run list --workflow ci.yml --commit "$HEAD_SHA" --status failure \
+            --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+          if [ -n "$run_id" ]; then
+            gh run view "$run_id" --log-failed > /tmp/ci-full.log
+            tail -n 400 /tmp/ci-full.log > /tmp/ci-failure.log
+          else
+            echo "CI did not fail on this pull request." > /tmp/ci-failure.log
+          fi
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: Migrate and seed the database
+        run: |
+          npm run db:migrate
+          npm run db:seed
+
+      - name: Check the pre-commit hook is on
+        run: |
+          if [ "$(git config core.hooksPath)" != ".husky/_" ]; then
+            echo "::error::The pre-commit hook is not installed (core.hooksPath is '$(git config core.hooksPath)')."
+            exit 1
+          fi
+
+      - name: Fix the pull request
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          MUTATION_BASE: origin/${{ github.event.pull_request.base.ref }}
+        run: npx tsx .sandcastle/agent-workflows/fix/fix.ts
+
+      - name: Push the fix
+        id: push
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          START: ${{ steps.branch.outputs.start }}
+        run: |
+          set -euo pipefail
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "::error::The agent left uncommitted changes. The push would not contain them."
+            git status --short
+            exit 1
+          fi
+          if [ "$(git rev-parse HEAD)" = "$START" ]; then
+            echo "The agent made no commits. A person has to look."
+            echo "committed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git log --oneline "$START..HEAD"
+          # The token exists for this one command, and hooks are off, so
+          # nothing the agent wrote runs while it does. Never forced: if
+          # someone pushed during the run, this fails and nothing is lost.
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c core.hooksPath=/dev/null \
+            -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+            push "https://github.com/${GH_REPO}.git" "HEAD:refs/heads/${BRANCH}"
+          echo "committed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Mark what happened
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          JOB_STATUS: ${{ job.status }}
+          COMMITTED: ${{ steps.push.outputs.committed }}
+        run: |
+          if [ "$JOB_STATUS" != "success" ]; then
+            gh pr edit "$PR_NUMBER" --add-label "agent:blocked" || true
+          elif [ "$COMMITTED" = "false" ]; then
+            gh pr edit "$PR_NUMBER" --add-label "needs-a-human" || true
+          fi
+          gh pr edit "$PR_NUMBER" --remove-label "agent:in-progress" || true
+
+      - name: Report back on the pull request
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          set -euo pipefail
+          {
+            if [ -s /tmp/fix-report.md ]; then
+              cat /tmp/fix-report.md
+              printf '\n---\n\n'
+            fi
+            echo "Fix run **${JOB_STATUS}** — [logs](${RUN_URL}). To try again, comment what you want and add \`agent:fix\`. <!-- factory:status -->"
+          } > /tmp/fix-comment.md
+          gh pr comment "$PR_NUMBER" --body-file /tmp/fix-comment.md
