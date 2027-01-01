@@ -138,7 +138,6 @@
         "app/routes/instructor.$courseId.tsx",
         "app/routes/instructor.analytics.tsx",
         "request-logger/agents.test.ts",
-        "request-logger/agents.ts",
         "request-logger/render.ts",
         "scripts/seed.ts"
       ],
@@ -191,7 +190,6 @@
         "app/routes/settings.tsx",
         "app/routes/signup.tsx",
         "app/routes/team.tsx",
-        "request-logger/agents.ts",
         "request-logger/config.ts",
         "request-logger/proxy.ts",
         "request-logger/render.ts",
@@ -224,7 +222,6 @@
         "app/routes/instructor.$courseId.lessons.$lessonId.tsx",
         "app/routes/instructor.$courseId.tsx",
         "app/routes/instructor.new.tsx",
-        "request-logger/agents.ts",
         "scripts/push-knock-workflows.ts",
         "scripts/seed.ts"
       ],
