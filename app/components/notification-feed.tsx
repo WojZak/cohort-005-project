@@ -21,6 +21,7 @@ import {
 import { cn } from "~/lib/utils";
 import { UserAvatar } from "~/components/user-avatar";
 import {
+  ageLabel,
   badgeLabel,
   clickNotification,
   emptyNotificationFeed,
@@ -29,7 +30,6 @@ import {
   type FeedState,
   type NotificationFeed,
 } from "~/lib/notification-feed";
-import { notificationAgeLabel } from "~/modules/notification-feed";
 
 // ─── Notification Feed ───
 // The bell in the sidebar header and its popover (variant A2 from
@@ -331,7 +331,7 @@ function NotificationRow({
             {title}
           </span>
           <span className="block truncate text-xs text-muted-foreground">
-            {body} · {notificationAgeLabel(notification.insertedAt)}
+            {body} · {ageLabel(notification.insertedAt)}
           </span>
         </span>
       </button>
