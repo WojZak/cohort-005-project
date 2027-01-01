@@ -29,6 +29,7 @@ import {
   type FeedState,
   type NotificationFeed,
 } from "~/lib/notification-feed";
+import { notificationAgeLabel } from "~/modules/notification-feed";
 
 // ─── Notification Feed ───
 // The bell in the sidebar header and its popover (variant A2 from
@@ -330,7 +331,7 @@ function NotificationRow({
             {title}
           </span>
           <span className="block truncate text-xs text-muted-foreground">
-            {body} · {timeAgo(notification.insertedAt)}
+            {body} · {notificationAgeLabel(notification.insertedAt)}
           </span>
         </span>
       </button>
@@ -432,12 +433,4 @@ function describeNotification(notification: FeedNotification): {
 
 function purchaseLabel(kind: "individual_purchase" | "team_licence") {
   return kind === "team_licence" ? "Team Licence" : "Purchase";
-}
-
-function timeAgo(iso: string) {
-  const seconds = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
-  if (seconds < 60) return "just now";
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h`;
-  return `${Math.floor(seconds / 86400)}d`;
 }
