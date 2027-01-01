@@ -161,6 +161,19 @@ export function badgeLabel(unseenCount: number): string | null {
 }
 
 /**
+ * How long ago a Notification arrived. Compact ("5m", not "5m ago") because it
+ * shares one truncated line with the row's body; elsewhere use
+ * `formatRelativeTime`.
+ */
+export function ageLabel(insertedAt: string, now: number = Date.now()): string {
+  const seconds = Math.round((now - new Date(insertedAt).getTime()) / 1000);
+  if (seconds < 60) return "right now";
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h`;
+  return `${Math.floor(seconds / 86400)}d`;
+}
+
+/**
  * The ids from `ids` worth marking read: loaded and still unread. Empty when
  * there's nothing to send, and callers must then send nothing, because Knock
  * answers an empty batch with a 422.

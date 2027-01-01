@@ -21,6 +21,7 @@ import {
 import { cn } from "~/lib/utils";
 import { UserAvatar } from "~/components/user-avatar";
 import {
+  ageLabel,
   badgeLabel,
   clickNotification,
   emptyNotificationFeed,
@@ -330,7 +331,7 @@ function NotificationRow({
             {title}
           </span>
           <span className="block truncate text-xs text-muted-foreground">
-            {body} · {timeAgo(notification.insertedAt)}
+            {body} · {ageLabel(notification.insertedAt)}
           </span>
         </span>
       </button>
@@ -432,12 +433,4 @@ function describeNotification(notification: FeedNotification): {
 
 function purchaseLabel(kind: "individual_purchase" | "team_licence") {
   return kind === "team_licence" ? "Team Licence" : "Purchase";
-}
-
-function timeAgo(iso: string) {
-  const seconds = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
-  if (seconds < 60) return "just now";
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h`;
-  return `${Math.floor(seconds / 86400)}d`;
 }
