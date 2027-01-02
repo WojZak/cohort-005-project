@@ -39,26 +39,19 @@ jobs:
           name: app
           path: build
 
-  pre-prod:
+  start-gitlab-deploy:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment: pre-prod
     steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: app
-      - run: ls
-      - run: echo "Pretending to deploy ${{ github.sha }} to pre-prod"
-
-  prod:
-    needs: pre-prod
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment: prod
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: app
-      - run: ls
-      - run: echo "Pretending to deploy ${{ github.sha }} to prod"
+      - name: Start the GitLab pipeline
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.GITLAB_TRIGGER_TOKEN }}
+          PROJECT_ID: ${{ vars.GITLAB_PROJECT_ID }}
+        run: |
+          curl --fail-with-body --silent --show-error --request POST \
+            --form-string "token=$TOKEN" \
+            --form-string "ref=main" \
+            --form-string "inputs[version]=$GITHUB_SHA" \
+            "https://gitlab.com/api/v4/projects/$PROJECT_ID/trigger/pipeline" \
+            | jq '"Started GitLab pipeline \(.id)"'
